@@ -126,6 +126,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .zf{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--muted)}
 .zf[aria-pressed="true"]{color:var(--ink);border-color:var(--ink-2)}
 #prioFilter{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);max-width:200px}
+.combo{display:flex;flex-direction:column;gap:8px;width:100%}
+.cf-row{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.cf-label{flex:none;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:6px;min-width:74px}
+.cf-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cf{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+.cf:hover{border-color:var(--accent)}
+.cf[aria-pressed="true"]{background:var(--accent-dark);border-color:var(--accent-dark);color:#fff}
+.cf .n{opacity:.6;font-weight:600}
+.cf-reset{border:1px dashed #D0D5DD;background:transparent;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.cf-reset:hover{color:var(--ink);border-color:var(--ink-2)}
 .zf .n{opacity:.65;font-weight:600;margin-left:3px}
 .table-scroll{overflow:auto;max-height:560px}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:960px}
@@ -248,8 +258,17 @@ tbody tr.row-flash{animation:flash 1.6s ease}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
           <input type="search" id="searchInput" placeholder="Поиск: номер, адрес, район…" aria-label="Поиск по таблице">
         </div>
-        <select id="prioFilter" aria-label="Фильтр по приоритету"></select>
         <div class="zone-filters" id="zoneFilters" role="group" aria-label="Фильтр по зоне риска"></div>
+        <div class="combo">
+          <div class="cf-row">
+            <span class="cf-label">Статус</span>
+            <div class="cf-chips" id="statusChips" role="group" aria-label="Фильтр по статусу"></div>
+          </div>
+          <div class="cf-row">
+            <span class="cf-label">Приоритет</span>
+            <div class="cf-chips" id="prioChips" role="group" aria-label="Фильтр по приоритету"></div>
+          </div>
+        </div>
       </div>
       <div class="table-scroll">
         <table id="dataTable">
@@ -271,7 +290,8 @@ const state = {
   rows: [],            // нормализованные заявки
   thresholdDays: 3,
   zoneFilter: "all",   // all | overdue | soon | ok | none
-  prioFilter: "all",
+  statusSel: [],       // [] = все статусы; иначе выбранные
+  prioSel: [],         // [] = все приоритеты; иначе выбранные
   search: "",
   sortKey: "deadline",
   sortDir: 1,
@@ -419,7 +439,8 @@ function renderHead(){
 }
 function filteredRows(){
   let rows=state.rows;
-  if(state.prioFilter!=="all") rows=rows.filter(r=>(r.pri||"без приоритета")===state.prioFilter);
+  if(state.statusSel.length) rows=rows.filter(r=>state.statusSel.includes(r.status||"не указан"));
+  if(state.prioSel.length) rows=rows.filter(r=>state.prioSel.includes(r.pri||"без приоритета"));
   if(state.zoneFilter!=="all") rows=rows.filter(r=>r.zone===state.zoneFilter);
   if(state.search){
     const q=state.search.toLowerCase();
@@ -483,11 +504,18 @@ function renderPrios(){
       </div></div>`;
   }).join("");
 }
-function renderPrioFilter(){
+function renderComboFilters(){
+  const statuses=[...new Set(state.rows.map(r=>r.status||"не указан"))]
+    .sort((a,b)=>state.rows.filter(r=>r.status===b).length-state.rows.filter(r=>r.status===a).length);
   const prios=[...new Set(state.rows.map(r=>r.pri||"без приоритета"))]
-    .sort((a,b)=>a.localeCompare(b,"ru"));
-  $("prioFilter").innerHTML=`<option value="all">Приоритет: все</option>`+
-    prios.map(p=>`<option value="${esc(p)}" ${state.prioFilter===p?"selected":""}>${esc(p)}</option>`).join("");
+    .sort((a,b)=>state.rows.filter(r=>(r.pri||"без приоритета")===b).length-state.rows.filter(r=>(r.pri||"без приоритета")===a).length);
+  const chip=(sel,list,vals,label)=>list.map(v=>{
+    const n=state.rows.filter(r=>sel===1?(r.status||"не указан")===v:(r.pri||"без приоритета")===v).length;
+    const on=vals.includes(v);
+    return `<button class="cf" data-sel="${sel}" data-v="${esc(v)}" aria-pressed="${on}">${esc(cap(v))}<span class="n num">${n}</span></button>`;
+  }).join("")+(vals.length?`<button class="cf-reset" data-sel="${sel}">× сбросить</button>`:"");
+  $("statusChips").innerHTML=chip(1,statuses,state.statusSel);
+  $("prioChips").innerHTML=chip(2,prios,state.prioSel);
 }
 function renderZoneFilters(){
   const defs=[["all","Все"],["overdue",ZONE.overdue],["soon",ZONE.soon],["ok",ZONE.ok],["none",ZONE.none]];
@@ -497,7 +525,7 @@ function renderZoneFilters(){
   }).join("");
 }
 function renderAll(){
-  renderKpis(); renderStatuses(); renderPrios(); renderPrioFilter(); renderZoneFilters(); renderTable();
+  renderKpis(); renderStatuses(); renderPrios(); renderComboFilters(); renderZoneFilters(); renderTable();
 }
 
 /* ================= export ================= */
@@ -532,7 +560,7 @@ async function handleFile(file){
     state.rows=withZones(normalize(matrix),new Date());
     state.fileName=file.name;
     state.search=""; $("searchInput").value="";
-    state.prioFilter="all"; state.zoneFilter="all";
+    state.prioSel=[]; state.statusSel=[]; state.zoneFilter="all";
     $("filePill").hidden=false; $("filePill").textContent=file.name;
     $("updatedAt").hidden=false;
     $("updatedAt").textContent="обновлено "+fmtDate(new Date());
@@ -560,10 +588,22 @@ fileInput.addEventListener("change",e=>{handleFile(e.target.files[0]); fileInput
 document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
   state.thresholdDays=+b.dataset.th;
   document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
-  if(state.rows.length){ state.rows=withZones(state.rows,new Date()); state.prioFilter="all"; state.zoneFilter="all"; renderAll(); }
+  if(state.rows.length){ state.rows=withZones(state.rows,new Date()); state.prioSel=[]; state.statusSel=[]; state.zoneFilter="all"; renderAll(); }
 }));
 $("searchInput").addEventListener("input",e=>{state.search=e.target.value.trim(); renderTable();});
-$("prioFilter").addEventListener("change",e=>{state.prioFilter=e.target.value; renderTable();});
+document.querySelector(".table-tools").addEventListener("click",e=>{
+  const b=e.target.closest(".cf, .cf-reset"); if(!b)return;
+  const sel=+b.dataset.sel;
+  if(b.classList.contains("cf-reset")){
+    if(sel===1) state.statusSel=[]; else state.prioSel=[];
+  }else{
+    const v=b.dataset.v;
+    const arr=sel===1?state.statusSel:state.prioSel;
+    const i=arr.indexOf(v);
+    if(i>=0) arr.splice(i,1); else arr.push(v);
+  }
+  renderComboFilters(); renderTable();
+});
 $("zoneFilters").addEventListener("click",e=>{
   const b=e.target.closest(".zf"); if(!b)return;
   state.zoneFilter=b.dataset.z; renderZoneFilters(); renderTable();
