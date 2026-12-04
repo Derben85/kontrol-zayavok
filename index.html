@@ -104,6 +104,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:3px 8px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px;color:var(--ink-2)}
 .chip i{width:7px;height:7px;border-radius:50%;flex:none}
 .chip:hover{border-color:var(--accent)}
+.chip[data-num],.znum{cursor:pointer}
 .z- overdue,.dot-overdue{background:var(--red-dot)} .dot-soon{background:var(--amber-dot)} .dot-ok{background:var(--green-dot)} .dot-none{background:#98A2B3}
 
 /* ---------- table ---------- */
@@ -520,9 +521,23 @@ $("exportHotBtn").addEventListener("click",()=>{
   const hot=state.rows.filter(r=>r.zone==="overdue"||r.zone==="soon");
   exportRows(hot,"горящие_заявки");
 });
+function copyText(text){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(()=>toast(`Скопировано: ${text}`))
+      .catch(()=>fallbackCopy(text));
+  }else fallbackCopy(text);
+}
+function fallbackCopy(text){
+  const ta=document.createElement("textarea");
+  ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); toast(`Скопировано: ${text}`); }catch(e){ toast("Не удалось скопировать"); }
+  document.body.removeChild(ta);
+}
 document.body.addEventListener("click",e=>{
   const t=e.target.closest("[data-num]"); if(!t)return;
   const num=t.dataset.num;
+  copyText(num);
   const row=[...document.querySelectorAll("#tbody tr")].find(tr=>tr.dataset.num===num);
   if(row){
     row.scrollIntoView({behavior:"smooth",block:"center"});
