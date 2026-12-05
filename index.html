@@ -146,8 +146,11 @@ thead th .arrow{font-size:10px;margin-left:4px}
 tbody td{padding:8px 12px;border-bottom:1px solid #F2F4F7;vertical-align:middle;white-space:nowrap}
 tbody td.wrap{white-space:normal;min-width:220px}
 tbody tr:hover{background:#F9FAFB}
-tbody tr.row-flash{animation:flash 1.6s ease}
-@keyframes flash{0%{background:#D1E0FF}100%{background:transparent}}
+tbody tr.row-flash{animation:flash 1.5s ease}
+tbody tr.row-selected{background:#D1E0FF!important}
+tbody tr.row-selected:hover{background:#C7DAFF!important}
+tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+@keyframes flash{0%{background:#D1E0FF}100%{background:#EAF1FF}}
 .tag{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
 .tag i{width:7px;height:7px;border-radius:50%}
 .tag-overdue{background:var(--red-bg);color:var(--red)} .tag-overdue i{background:var(--red-dot)}
@@ -293,6 +296,7 @@ const state = {
   statusSel: [],       // [] = все статусы; иначе выбранные
   prioSel: [],         // [] = все приоритеты; иначе выбранные
   search: "",
+  selectedNum: null,
   sortKey: "deadline",
   sortDir: 1,
   fileName: "",
@@ -473,6 +477,7 @@ function renderTable(){
       <td class="wrap muted">${esc(r.addr)}</td>
     </tr>`;
   }).join("");
+  markSelected();
   $("rowCount").textContent=`показано ${rows.length} из ${state.rows.length}`;
   $("tableNote").textContent = state.zoneFilter==="all" && !state.search
     ? "Совет: используйте фильтры зон и поиск, чтобы собрать выгрузку нужной категории — кнопка «Выгрузить таблицу» сохранит именно отфильтрованный список."
@@ -516,6 +521,13 @@ function renderComboFilters(){
   }).join("")+(vals.length?`<button class="cf-reset" data-sel="${sel}">× сбросить</button>`:"");
   $("statusChips").innerHTML=chip(1,statuses,state.statusSel);
   $("prioChips").innerHTML=chip(2,prios,state.prioSel);
+}
+function markSelected(){
+  document.querySelectorAll("#tbody tr.row-selected").forEach(tr=>tr.classList.remove("row-selected"));
+  if(state.selectedNum){
+    const tr=document.querySelector(`#tbody tr[data-num="${CSS.escape(state.selectedNum)}"]`);
+    if(tr) tr.classList.add("row-selected");
+  }
 }
 function renderZoneFilters(){
   const defs=[["all","Все"],["overdue",ZONE.overdue],["soon",ZONE.soon],["ok",ZONE.ok],["none",ZONE.none]];
@@ -636,15 +648,20 @@ document.body.addEventListener("click",e=>{
   const t=e.target.closest("[data-num]"); if(!t)return;
   const num=t.dataset.num;
   copyText(num);
+  e.preventDefault(); e.stopPropagation();   // чипы не должны запускать второй проход
+  state.selectedNum=num;   // выделение остаётся, пока не кликнуть другую заявку
+  markSelected();
   const row=[...document.querySelectorAll("#tbody tr")].find(tr=>tr.dataset.num===num);
   if(row){
     row.scrollIntoView({behavior:"smooth",block:"center"});
     row.classList.remove("row-flash"); void row.offsetWidth; row.classList.add("row-flash");
+    setTimeout(()=>{const f=document.querySelector(`#tbody tr[data-num="${CSS.escape(num)}"].row-flash`); if(f) f.classList.remove("row-flash");},1500);
   }else{
     state.search=num; $("searchInput").value=num; renderTable();
     requestAnimationFrame(()=>{
       const r2=document.querySelector(`#tbody tr[data-num="${CSS.escape(num)}"]`);
-      if(r2){r2.scrollIntoView({behavior:"smooth",block:"center"}); r2.classList.add("row-flash");}
+      if(r2){r2.scrollIntoView({behavior:"smooth",block:"center"}); r2.classList.add("row-flash");
+        setTimeout(()=>r2.classList.remove("row-flash"),1500);}
     });
   }
 });
